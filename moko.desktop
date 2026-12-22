@@ -1,0 +1,14 @@
+[Desktop Entry]
+# Moko (Windows version) through its own copy of Proton. Made by install.sh.
+Type=Application
+Name=Moko
+GenericName=Painting
+Comment=Paint and draw
+Exec="@MOKO@" %f
+Icon=moko
+Terminal=false
+Categories=Graphics;2DGraphics;RasterGraphics;
+Keywords=paint;draw;brush;cubebrush;
+MimeType=application/x-moko;
+StartupNotify=true
+StartupWMClass=steam_app_moko

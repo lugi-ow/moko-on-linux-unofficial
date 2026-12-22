@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Remove Moko and all that install.sh made. It all goes to the trash, so you can still take it back.
+# Your pictures stay: the links to your real folders are cut before anything moves.
+M="$(dirname "$(readlink -f "$0")")"
+SHARE="${MOKO_SHARE:-$HOME/.local/share}"
+C="$M/compat/pfx/drive_c"
+MINE=(proton proton.part proton.tar.gz compat moko uninstall-moko gpu_awake.py shortcut_args.py install.log start.log
+      my-settings.sh my-settings.reg)      # made by install.sh and moko, or by you for Moko
+[ -d "$M/compat" ] || [ -d "$M/proton" ] || [ -d "$M/proton.part" ] || { echo "Run the uninstall-moko in the moko-wine folder."; exit 1; }
+if "$M/moko" --is-open; then echo "Moko is open. Close it, then run this again."; exit 1; fi
+
+# Files that are only in here: you saved them in a Windows folder that is no link to a real folder
+mapfile -t only_here < <(find "$C" \( -path "$C/windows" -o -path "$C/Program Files*" -o -path "$C/ProgramData" -o -path "$C/openxr" \
+                              -o -path "$C/vrclient" -o -name AppData \) -prune -o -type f -print 2>/dev/null)
+if [ ${#only_here[@]} -gt 0 ]; then
+  echo "CAREFUL: these files of yours are only in the Windows folder of Moko. They go to the trash too:"
+  printf '  %s\n' "${only_here[@]:0:20}"
+  [ ${#only_here[@]} -le 20 ] || echo "  and $(( ${#only_here[@]} - 20 )) more"
+  echo "To keep them, type no. Copy them to your own folders. Then run this again."
+  echo
+fi
+
+if [ "${1:-}" != "--yes" ]; then
+  echo "This removes Moko from this computer: the program, your sign-in, brushes and presets inside Moko."
+  echo "Your pictures in your own folders (Documents, Pictures, Desktop, other drives) stay where they are."
+  echo
+  echo "BEFORE you go on: your license covers two computers, and this is one of them."
+  echo "Remove this device in your Moko account first. Then its place is free again."
+  echo
+  read -r -p "Did you remove this device, and do you want to uninstall now? Type yes: " a
+  [ "$a" = yes ] || { echo "Nothing changed."; exit 0; }
+fi
+
+# Stop what is left of Wine in this folder only
+WINEPREFIX="$M/compat/pfx" "$M/proton/files/bin/wineserver" -k 2>/dev/null; sleep 1
+
+# Cut the links to your real folders and drives, so only Moko's own files move
+find "$C/users/steamuser" "$M/compat/pfx/dosdevices" -maxdepth 1 -type l -delete 2>/dev/null
+
+left=0
+trash() {
+  [ -e "$1" ] || return 0
+  if gio trash "$1"; then echo "to the trash: $1"; else echo "NOT removed: $1"; left=1; fi
+}
+for f in "$SHARE/applications/moko.desktop" "$SHARE/mime/packages/moko.xml" \
+         "$SHARE"/icons/hicolor/*/apps/moko.png "$SHARE"/icons/hicolor/*/mimetypes/application-x-moko.png; do trash "$f"; done
+# The whole folder, or only Moko's part of it when other files are in there too, or when the folder cannot be read
+if all="$(ls -A "$M")" && [ -z "$(grep -vxF "$(printf '%s\n' "${MINE[@]}")" <<<"$all")" ]; then trash "$M"
+else for f in "${MINE[@]}"; do trash "$M/$f"; done; fi
+if [ "$SHARE" = "$HOME/.local/share" ]; then
+  { update-mime-database "$SHARE/mime"; update-desktop-database "$SHARE/applications"; kbuildsycoca6 || kbuildsycoca5; } >/dev/null 2>&1
+fi
+if [ $left = 0 ]; then echo "Moko is removed."; else echo "Not everything is removed. Look at the lines with NOT."; exit 1; fi

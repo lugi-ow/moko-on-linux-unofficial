@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Moko's launcher, from install.sh: moko [FILE...] | --install [SETUP_FILE] | --wine COMMAND...
+# --setup-file and --is-open answer install.sh and uninstall-moko. Reasons: HOW-IT-WORKS.md.
+
+M="$(dirname "$(readlink -f "$0")")"
+
+# The questions of install.sh and uninstall-moko come before my-settings.sh, so that file cannot change the answer.
+moko_is_open() {
+  local p
+  for p in $(pgrep -f '^C:.*Programs\\Moko\\Moko\.exe'); do
+    tr '\0' '\n' < "/proc/$p/environ" 2>/dev/null | grep -Fxq "STEAM_COMPAT_DATA_PATH=$M/compat" && return 0
+  done
+  return 1
+}
+newest_setup() {    # an empty file is a download that still runs
+  find -H "$(xdg-user-dir DOWNLOAD)" -maxdepth 1 -iname 'Moko-*x64*.exe' -size +0 2>/dev/null | sort -V | tail -1
+}
+case "${1:-}" in
+  --setup-file) newest_setup; exit ;;
+  --is-open)    moko_is_open; exit ;;
+esac
+
+# The start switches, all found by measuring on a real desk (reasons and numbers: HOW-IT-WORKS.md).
+SWITCHES=(
+  --in-process-gpu                  # one program draws the window: no processor copy of every picture
+  --disable-legacy-window           # no invisible helper window on top: else the last picture of a hover stays away
+  --use-webgpu-adapter=d3d11        # paint through Direct3D 11: over Direct3D 12 undo and reopened files are wrong
+  --enable-unsafe-webgpu            # Chromium asks for this before it accepts Direct3D 11 for painting
+  --enable-dawn-features=d3d_skip_shader_optimizations   # 26 s of background work after a start, not 100 s
+)
+
+export STEAM_COMPAT_CLIENT_INSTALL_PATH="$M"       # Proton asks for a Steam folder. Moko also runs when Steam is gone
+for s in "$HOME/.steam/debian-installation" "$HOME/.steam/steam" "$HOME/.local/share/Steam" \
+         "$HOME/snap/steam/common/.local/share/Steam" "$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam"; do
+  [ -d "$s/steamapps" ] && { STEAM_COMPAT_CLIENT_INSTALL_PATH="$s"; break; }
+done
+export STEAM_COMPAT_DATA_PATH="$M/compat"
+export SteamAppId=moko                             # window name steam_app_moko: taskbar icon, per-app tools
+export WINEDEBUG=-all
+export WINEDLLOVERRIDES="winemenubuilder.exe=d"    # Wine makes no menu entries of its own
+export PROTON_USE_WOW64=1                          # Moko's setup is a 32-bit program: without this its windows have no text
+export WINE_DISABLE_VULKAN_OPWR=1                  # only for a start without the switches: the picture is then not 4 px off
+
+# Your own variables and start switches. install.sh never changes this file. Examples: AGENTS.md in the guide
+[ -f "$M/my-settings.sh" ] && . "$M/my-settings.sh"
+
+U="$M/compat/pfx/drive_c/users/steamuser"
+LNK="$U/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Moko.lnk"
+EXE='C:\users\steamuser\AppData\Local\Programs\Moko\Moko.exe'
+win_path() { printf 'Z:%s' "$(realpath -- "$1" | tr / '\\')"; }
+
+case "${1:-}" in
+  --install)    # Without windows: the last window of the setup would start Moko without the start switches
+                setup="${2:-$(newest_setup)}"
+                [ -n "$setup" ] || { echo "There is no Moko setup file in $(xdg-user-dir DOWNLOAD). First download the Windows version from the Moko website."; exit 1; }
+                [ -f "$setup" ] || { echo "This file does not exist: $setup"; exit 1; }
+                if moko_is_open; then echo "Moko is open. Close it, then run this again."; exit 1; fi
+                echo "Installing ${setup##*/}. This takes less than a minute ..."
+                # A setup that was interrupted can still run in the background: wait until this Windows folder is quiet
+                WINEPREFIX="$M/compat/pfx" timeout 40 "$M/proton/files/bin/wineserver" -w 2>/dev/null
+                python3 "$M/proton/proton" run "$(win_path "$setup")" /S /currentuser --no-desktop-shortcut >>"$M/install.log" 2>&1 \
+                  || { echo "The setup did not finish. Run this command again. Details: $M/install.log"; exit 1; }
+                echo "Done. Start Moko from the application menu."; exit ;;
+  --wine)       shift; exec python3 "$M/proton/proton" runinprefix "$@" ;;
+esac
+
+files=()
+for f in "$@"; do if [ -e "$f" ]; then files+=("$(win_path "$f")"); else files+=("$f"); fi; done
+[ ${#files[@]} -gt 0 ] && files=(-- "${files[@]}")
+cd "$M/compat" || exit 1                           # cache files of the graphics layers stay in here
+# What Proton and Moko write goes into start.log, new at each start. A second start while Moko is open adds to it.
+LOG="$M/start.log"
+moko_is_open || : > "$LOG"
+
+# After an update Moko's setup starts Moko through this Windows shortcut, so it carries the same switches.
+[ -f "$LNK" ] && python3 "$M/shortcut_args.py" "$LNK" "${SWITCHES[*]}" >>"$LOG" 2>&1
+# gpu_awake.py keeps an NVIDIA card at full clocks while Moko is open. Without it every new stroke starts slow.
+exec python3 "$M/gpu_awake.py" python3 "$M/proton/proton" run "$EXE" "${SWITCHES[@]}" "${files[@]}" >>"$LOG" 2>&1

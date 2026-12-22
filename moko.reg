@@ -1,0 +1,65 @@
+Windows Registry Editor Version 5.00
+
+; Moko's setup asks PowerShell whether Moko is running. Wine's stand-in for PowerShell answers "yes" to
+; everything, so the setup (and every update) stops. Without it the setup uses tasklist, which works.
+[HKEY_CURRENT_USER\Software\Wine\DllOverrides]
+"powershell.exe"=""
+
+; Pen pressure: use the small wintab32.dll of pen_fix.py, not Wine's own one. The rule holds for every program in
+; this folder, because a helper program of Moko reads the pen, not Moko.exe itself.
+"wintab32"="native,builtin"
+
+; Moko draws its own title bar. With the KDE title bar on top, a black strip hides Moko's menu.
+[HKEY_CURRENT_USER\Software\Wine\AppDefaults\Moko.exe\X11 Driver]
+"Decorated"="N"
+
+; Wine's DirectComposition is a stub. Without it Moko uses the normal window picture.
+[HKEY_CURRENT_USER\Software\Wine\AppDefaults\Moko.exe\DllOverrides]
+"dcomp"=""
+
+; Moko writes its small text in the Windows menu font. Wine's menu font is Tahoma, and that one has pixel letters for
+; small sizes: thin, uneven, some cut. Arial comes with Proton, has no pixel letters and a real bold.
+; (A LOGFONT record: height -12, weight 400, name "Arial".)
+[HKEY_CURRENT_USER\Control Panel\Desktop\WindowMetrics]
+"MenuFont"=hex:f4,ff,ff,ff,00,00,00,00,00,00,00,00,00,00,00,00,90,01,00,00,00,00,00,\
+  01,00,00,00,00,41,00,72,00,69,00,61,00,6c,00,00,00,00,00,00,00,00,00,\
+  00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,\
+  00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00
+
+; Dark colours for what Wine draws itself: the thin frame around Moko, and the Open and Save windows.
+; The frame uses ActiveBorder, InactiveBorder, ButtonFace, ButtonHilight, ButtonLight, ButtonShadow and
+; ButtonDkShadow. All seven have Moko's own grey (27 27 27), so the frame does not show.
+[HKEY_CURRENT_USER\Control Panel\Colors]
+"ActiveBorder"="27 27 27"
+"InactiveBorder"="27 27 27"
+"ButtonFace"="27 27 27"
+"ButtonText"="230 230 230"
+"ButtonHilight"="27 27 27"
+"ButtonLight"="27 27 27"
+"ButtonShadow"="27 27 27"
+"ButtonDkShadow"="27 27 27"
+"ButtonAlternateFace"="45 45 45"
+"Window"="37 37 38"
+"WindowText"="230 230 230"
+"WindowFrame"="110 110 110"
+"AppWorkSpace"="27 27 27"
+"Menu"="37 37 38"
+"MenuBar"="37 37 38"
+"MenuText"="230 230 230"
+"MenuHilight"="62 104 92"
+"GrayText"="130 130 130"
+"Hilight"="62 104 92"
+"HilightText"="255 255 255"
+"HotTrackingColor"="163 201 189"
+"InfoWindow"="45 45 45"
+"InfoText"="230 230 230"
+"Scrollbar"="45 45 45"
+"ActiveTitle"="45 45 45"
+"GradientActiveTitle"="45 45 45"
+"TitleText"="230 230 230"
+"InactiveTitle"="37 37 38"
+"GradientInactiveTitle"="37 37 38"
+"InactiveTitleText"="150 150 150"
+
+[HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ThemeManager]
+"ThemeActive"="0"
